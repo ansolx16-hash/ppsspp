@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ubuntu:22.04
+      image: ubuntu:20.04
     steps:
       - name: Install Tools & ARM64 Cross-Compiler
         env:
@@ -17,12 +17,12 @@ jobs:
           apt-get install -y ca-certificates curl git cmake ninja-build
           dpkg --add-architecture arm64
           cat << 'EOF' > /etc/apt/sources.list
-          deb [arch=amd64] http://ubuntu.com jammy main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com jammy-updates main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com jammy-security main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com jammy main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com jammy-updates main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com jammy-security main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com focal main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com focal-updates main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com focal-security main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com focal main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com focal-updates main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com focal-security main restricted universe multiverse
           EOF
           apt-get update
           apt-get install -y crossbuild-essential-arm64 libsdl2-dev:arm64 libgles2-mesa-dev:arm64 libegl1-mesa-dev:arm64 zlib1g-dev:arm64
