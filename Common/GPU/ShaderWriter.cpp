@@ -351,7 +351,7 @@ void ShaderWriter::EndFSMain(const char *vec4_color_variable) {
 
 void ShaderWriter::HighPrecisionFloat() {
 	if ((ShaderLanguageIsOpenGL(lang_.shaderLanguage) && lang_.gles) || lang_.shaderLanguage == GLSL_VULKAN) {
-		C("precision highp float;\n");
+		C("precision lowp float;\n");
 	}
 }
 
