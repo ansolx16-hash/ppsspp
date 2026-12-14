@@ -6,41 +6,68 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: ubuntu:20.04
     steps:
-      - name: Install Tools & ARM64 Cross-Compiler
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y ca-certificates curl git cmake ninja-build
-          dpkg --add-architecture arm64
-          cat << 'EOF' > /etc/apt/sources.list
-          deb [arch=amd64] http://ubuntu.com focal main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com focal-updates main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com focal-security main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com focal main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com focal-updates main restricted universe multiverse
-          deb [arch=arm64] http://ubuntu.com focal-security main restricted universe multiverse
-          EOF
-          apt-get update
-          apt-get install -y crossbuild-essential-arm64 libsdl2-dev:arm64 libgles2-mesa-dev:arm64 libegl1-mesa-dev:arm64 zlib1g-dev:arm64
-
       - name: Checkout code
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Configure CMake for RK3326 (Cortex-A35)
+      - name: Install Zig & Ubuntu 20.04 (Focal) ARM64 Sysroot
         run: |
-          cat << 'EOF' > rk3326.cmake
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build wget xz-utils python3
+          wget -q https://ziglang.org
+          tar -xf zig-linux-x86_64-0.13.0.tar.xz
+          sudo mv zig-linux-x86_64-0.13.0 /usr/local/zig
+          sudo ln -s /usr/local/zig/zig /usr/local/bin/zig
+
+          mkdir -p sysroot && cd sysroot
+          python3 - << 'EOF'
+          import urllib.request, gzip
+          mirror = "http://ubuntu.com"
+          needed = {"libsdl2-dev", "libsdl2-2.0-0", "libgles2-mesa-dev", "libgles-dev", "libgles2", "libegl1-mesa-dev", "libegl-dev", "libegl1", "libglvnd-dev", "libglvnd0", "zlib1g-dev", "zlib1g", "libc6-dev", "libc6", "linux-libc-dev"}
+          for repo in ["main", "universe"]:
+              url = f"{mirror}dists/focal/{repo}/binary-arm64/Packages.gz"
+              data = gzip.decompress(urllib.request.urlopen(url).read()).decode("utf-8", errors="ignore")
+              pkg, filename = None, None
+              for line in data.splitlines():
+                  if line.startswith("Package: "): pkg = line.split(": ", 1)[1].strip()
+                  elif line.startswith("Filename: "): filename = line.split(": ", 1)[1].strip()
+                  elif line == "" and pkg in needed and filename:
+                      print("Downloading", pkg)
+                      urllib.request.urlretrieve(mirror + filename, filename.split("/")[-1])
+                      pkg, filename = None, None
+          EOF
+          for f in *.deb; do dpkg-deb -x "$f" .; done
+          find . -type l | while read l; do
+            t=$(readlink "$l")
+            case "$t" in /*) ln -snf "$PWD$t" "$l" ;; esac
+          done
+
+      - name: Configure CMake for RK3326 (Cortex-A35 + glibc 2.31)
+        run: |
+          SYSROOT="$PWD/sysroot"
+          cat << EOF > zig-cc.sh
+          #!/bin/sh
+          exec zig cc -target aarch64-linux-gnu.2.31 -mcpu=cortex_a35 --sysroot="$SYSROOT" -I"$SYSROOT/usr/include" -I"$SYSROOT/usr/include/aarch64-linux-gnu" -I"$SYSROOT/usr/include/SDL2" -L"$SYSROOT/usr/lib/aarch64-linux-gnu" -Wl,-rpath-link,"$SYSROOT/usr/lib/aarch64-linux-gnu" "\$@"
+          EOF
+          cat << EOF > zig-cxx.sh
+          #!/bin/sh
+          exec zig c++ -target aarch64-linux-gnu.2.31 -mcpu=cortex_a35 --sysroot="$SYSROOT" -I"$SYSROOT/usr/include" -I"$SYSROOT/usr/include/aarch64-linux-gnu" -I"$SYSROOT/usr/include/SDL2" -L"$SYSROOT/usr/lib/aarch64-linux-gnu" -Wl,-rpath-link,"$SYSROOT/usr/lib/aarch64-linux-gnu" "\$@"
+          EOF
+          chmod +x zig-cc.sh zig-cxx.sh
+
+          cat << EOF > rk3326.cmake
           set(CMAKE_SYSTEM_NAME Linux)
           set(CMAKE_SYSTEM_PROCESSOR aarch64)
-          set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
-          set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
-          set(CMAKE_C_FLAGS_RELEASE "-O3 -mcpu=cortex-a35 -mtune=cortex-a35 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
-          set(CMAKE_CXX_FLAGS_RELEASE "-O3 -mcpu=cortex-a35 -mtune=cortex-a35 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
+          set(CMAKE_C_COMPILER "$PWD/zig-cc.sh")
+          set(CMAKE_CXX_COMPILER "$PWD/zig-cxx.sh")
+          set(CMAKE_FIND_ROOT_PATH "$SYSROOT")
+          set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+          set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+          set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+          set(CMAKE_C_FLAGS_RELEASE "-O3 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
+          set(CMAKE_CXX_FLAGS_RELEASE "-O3 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
           EOF
 
           cmake -S . -B build -G Ninja \
