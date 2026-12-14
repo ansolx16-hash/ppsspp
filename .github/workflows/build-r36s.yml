@@ -1,0 +1,59 @@
+name: Build R36S PPSSPP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
+    steps:
+      - name: Install Tools & ARM64 Cross-Compiler
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          dpkg --add-architecture arm64
+          sed -i 's/deb http/deb [arch=amd64] http/g' /etc/apt/sources.list
+          echo "deb [arch=arm64] http://ubuntu.com focal main restricted universe multiverse" >> /etc/apt/sources.list
+          echo "deb [arch=arm64] http://ubuntu.com focal-updates main restricted universe multiverse" >> /etc/apt/sources.list
+          apt-get update
+          apt-get install -y git cmake ninja-build crossbuild-essential-arm64 libsdl2-dev:arm64 libgles2-mesa-dev:arm64 libegl1-mesa-dev:arm64 zlib1g-dev:arm64
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure CMake for RK3326 (Cortex-A35)
+        run: |
+          cat << 'EOF' > rk3326.cmake
+          set(CMAKE_SYSTEM_NAME Linux)
+          set(CMAKE_SYSTEM_PROCESSOR aarch64)
+          set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
+          set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+          set(CMAKE_C_FLAGS_RELEASE "-O3 -mcpu=cortex-a35 -mtune=cortex-a35 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
+          set(CMAKE_CXX_FLAGS_RELEASE "-O3 -mcpu=cortex-a35 -mtune=cortex-a35 -ffast-math -fno-math-errno -fomit-frame-pointer -DNDEBUG")
+          EOF
+
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=rk3326.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DUSING_GLES2=ON \
+            -DUSING_EGL=ON \
+            -DVULKAN=OFF \
+            -DUSE_WAYLAND_WSI=OFF \
+            -DHEADLESS=OFF \
+            -DUNITTEST=OFF \
+            -DSIMULATOR=OFF
+
+      - name: Build PPSSPPSDL
+        run: cmake --build build -j$(nproc)
+
+      - name: Upload R36S Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPSSPPSDL-R36S
+          path: |
+            build/PPSSPPSDL
+            build/assets
