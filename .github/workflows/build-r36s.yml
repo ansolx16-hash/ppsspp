@@ -7,18 +7,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ubuntu:20.04
+      image: ubuntu:22.04
     steps:
       - name: Install Tools & ARM64 Cross-Compiler
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          dpkg --add-architecture arm64
-          sed -i 's/deb http/deb [arch=amd64] http/g' /etc/apt/sources.list
-          echo "deb [arch=arm64] http://ubuntu.com focal main restricted universe multiverse" >> /etc/apt/sources.list
-          echo "deb [arch=arm64] http://ubuntu.com focal-updates main restricted universe multiverse" >> /etc/apt/sources.list
           apt-get update
-          apt-get install -y git cmake ninja-build crossbuild-essential-arm64 libsdl2-dev:arm64 libgles2-mesa-dev:arm64 libegl1-mesa-dev:arm64 zlib1g-dev:arm64
+          apt-get install -y ca-certificates curl git cmake ninja-build
+          dpkg --add-architecture arm64
+          cat << 'EOF' > /etc/apt/sources.list
+          deb [arch=amd64] http://ubuntu.com jammy main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com jammy-security main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com jammy main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://ubuntu.com jammy-security main restricted universe multiverse
+          EOF
+          apt-get update
+          apt-get install -y crossbuild-essential-arm64 libsdl2-dev:arm64 libgles2-mesa-dev:arm64 libegl1-mesa-dev:arm64 zlib1g-dev:arm64
 
       - name: Checkout code
         uses: actions/checkout@v4
